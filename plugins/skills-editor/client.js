@@ -120,6 +120,18 @@ window.__ModuleLoader__.load({
       create: values => request('POST', BASE, values),
     }
 
+    /**
+     * Apply a finished save without overwriting edits typed while it was in flight.
+     * @param view - current editor state.
+     * @param target - path and content that were written to disk.
+     * @returns the state with the submitted content as baseline, or the unchanged state.
+     */
+    function settleSave(view, target) {
+      return view.kind === 'edit' && view.skill.path === target.path
+        ? { ...view, baseline: target.content }
+        : view
+    }
+
     /** The sidebar entry glyph. */
     function PanelIcon({ size }) {
       return h('svg', {
@@ -188,11 +200,12 @@ window.__ModuleLoader__.load({
 
       const save = React.useCallback(async () => {
         if (view.kind !== 'edit') return
+        const target = { path: view.skill.path, content: view.content }
         setBusy(true)
         setNotice(undefined)
         try {
-          await api.save(view.skill.path, view.content)
-          setView(current => current.kind === 'edit' ? { ...current, baseline: current.content } : current)
+          await api.save(target.path, target.content)
+          setView(current => settleSave(current, target))
           setNotice({ kind: 'ok', text: t('saved') })
           await load()
         } catch (error) {
@@ -384,6 +397,7 @@ window.__ModuleLoader__.load({
       }, PanelIcon))
     }
 
-    return { inject: ['slots', 'locale'], apply }
+    // `internals` exposes the save race transition to node:test without a DOM.
+    return { inject: ['slots', 'locale'], apply, internals: { settleSave } }
   },
 })
