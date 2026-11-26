@@ -68,7 +68,7 @@ dsh plugin --profile web add --save-exact \
   'git+https://github.com/suraciii/dshx.git#<40位commit>&path:/plugins/<name>'
 ```
 
-tarball URL 和发布后的 registry 安装方式见 [docs/distribution.md](docs/distribution.md)。`pnpm print:install` 按当前 `$DSH_PROFILE`（默认 `web`）打印本地和 Git 两条命令，Git 命令直接带上 HEAD 的 commit。
+tarball URL 和可选的 registry 安装方式见 [docs/distribution.md](docs/distribution.md)。`pnpm print:install` 按当前 `$DSH_PROFILE`（默认 `web`）打印本地和 Git 两条命令，Git 命令直接带上 HEAD 的 commit。
 
 装完重启 `dsh web` 并刷新页面，在 **Plugins** 页确认 bundle 已启用；之后改 Host 代码或 patch 时，用 **Plugins** 页重新启用一次（`set_plugin` 会触发重新组合），或重启。
 
@@ -94,7 +94,7 @@ https://raw.githubusercontent.com/suraciii/dshx/main/market/index.json
 ## 约定
 
 - **不构建。** 仓库里提交的 ESM JavaScript 就是 DSH 直接加载的代码，没有 `lib/`、没有编译步骤；官方插件模板和 `window.__ModuleLoader__` 客户端格式也都是纯 JS。
-- **一插件一 bundle，互不引用。** 插件按 Git 子目录或 npm 单独安装，`workspace:*` 在仓库外解析不了，所以插件之间不共享包；要复用就复制。
+- **一插件一 bundle，互不引用。** 插件按 Git 子目录单独安装，`workspace:*` 在仓库外解析不了，所以插件之间不共享包；要复用就复制。
 - **不 import DSH 运行时。** Host 侧服务从 `ctx` 取；客户端只从模块表 `require('react')`，不直接引 `@deepseek-ai/dsh-*`。
 - **显示元数据属于交付物。** `locale/*.json`、`icon.svg`、`docs/DETAIL.md` 缺一不可。
 - **`engines.dsh` 跟随本机 DSH 版本**（当前 `^0.2.3-alpha.2`）。升级 DSH 后逐个插件改并重新验证。
@@ -102,9 +102,11 @@ https://raw.githubusercontent.com/suraciii/dshx/main/market/index.json
 - **profile 不手改。** 安装、卸载、禁用走 `dsh plugin` 或 **Plugins** 页，不手写 profile 的 `package.json` 与 `cordis.patch.yml`。
 - 每个插件注册的资源都要用 `ctx.effect` / `ctx.on` 并返回清理函数；可注册的贡献都是 effect。
 
-## 发布（以后）
+## 分发策略：只走 Git
 
-npm scope `@dshx`：注册 org 后去掉 `private`、补 `publishConfig: { "access": "public" }`，即可按 `@dshx/<name>@<version>` 发布。暂时只走 Git 安装也完全可用。
+不发布到 npm。所有插件只通过本仓库的 Git 安装或 Discover 索引分发，包保持 `private: true`；安装和更新都钉 commit，升级 = 换到新 commit。这样没有 npm scope、发布权限和 registry 依赖，安装链路只需要这个公开仓库。
+
+以后如果确实要发 npm，再注册 scope、去掉 `private`、补 `publishConfig`；在此之前不需要任何 npm 发布流程。
 
 ## License
 

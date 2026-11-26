@@ -26,7 +26,7 @@ dsh plugin --profile web add --save-exact 'https://example.com/dshx-<name>-0.1.0
 
 在包目录运行 `npm pack` 生成；打进 tarball 的文件由 `package.json` 的 `files` 决定。
 
-### registry（发布后）
+### registry（可选，本仓库不发 npm）
 
 ```sh
 dsh plugin --profile web add --save-exact @dshx/<name>@0.1.0
