@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "技能编辑器",
+    "description": "在侧栏浏览、创建和编辑用户技能文件。",
+    "detail": "docs/DETAIL.md"
+  }
+}

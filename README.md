@@ -28,6 +28,12 @@ market/index.json            插件市场索引（生成物，不手改）
 
 字段含义、加载链路和安装形态见 [docs/plugin-anatomy.md](docs/plugin-anatomy.md)；URL 安装和市场发布见 [docs/distribution.md](docs/distribution.md)。
 
+## 当前插件
+
+| 插件 | 能力 |
+|---|---|
+| [skills-editor](plugins/skills-editor/README.md) | 左侧栏 **Skills** 面板：浏览、编辑、新建 `~/.dsh/skills` 与 `~/.agents/skills` 下的技能文件 |
+
 ## 新建插件
 
 ```sh
