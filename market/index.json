@@ -78,33 +78,6 @@
           "engines": {}
         }
       ]
-    },
-    {
-      "name": "@maci0/dsh-feynman",
-      "title": {
-        "en": "Feynman"
-      },
-      "description": {
-        "en": "Feynman-style research workflows for DeepSeek Harness behind one /feynman command (deepresearch, review, audit, review-loop, …)"
-      },
-      "repository": {
-        "url": "https://github.com/maci0/dsh-feynman"
-      },
-      "dist-tags": {
-        "latest": "0.24.4"
-      },
-      "versions": [
-        {
-          "version": "0.24.4",
-          "publishTimestamp": 1795496104,
-          "source": {
-            "type": "npm"
-          },
-          "engines": {
-            "dsh": ">=0.2.2-rc.4 <0.3.0"
-          }
-        }
-      ]
     }
   ]
 }
