@@ -5,7 +5,7 @@
  * `<root>/<name>.md`; only those two levels are discoverable, matching the
  * filesystem skill provider.
  */
-import { readFile, readdir, stat } from 'node:fs/promises'
+import { lstat, readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 
@@ -108,12 +108,33 @@ export function renderSkillFile(name, description, body) {
   return `---\nname: ${name}\ndescription: ${JSON.stringify(description.trim())}\n---\n\n${trimmed}\n`
 }
 
+/**
+ * Resolve one skill file without following a symlink outside its root.
+ * @param root - root descriptor owning the file.
+ * @param file - absolute skill file path.
+ * @returns the canonical file path and its lstat info, or undefined for links, escapes, or missing files.
+ */
+export async function realSkillFile(root, file) {
+  try {
+    const rootReal = await realpath(root.path)
+    const parentReal = await realpath(path.dirname(file))
+    if (!isInside(rootReal, parentReal)) return undefined
+    const info = await lstat(file)
+    if (info.isSymbolicLink() || !info.isFile()) return undefined
+    const fileReal = await realpath(file)
+    if (!isInside(rootReal, fileReal)) return undefined
+    return { path: fileReal, info }
+  } catch {
+    return undefined
+  }
+}
+
 /** Read one skill's display metadata; unreadable or oversized files stay listed. */
-async function describeSkill(root, file, fallbackName, format) {
+async function describeSkill(root, displayPath, readPath, fallbackName, format) {
   let text = ''
   try {
-    const info = await stat(file)
-    if (info.isFile() && info.size <= MAX_SKILL_BYTES) text = await readFile(file, 'utf8')
+    const info = await stat(readPath)
+    if (info.isFile() && info.size <= MAX_SKILL_BYTES) text = await readFile(readPath, 'utf8')
   } catch {
     // A file that vanished or cannot be read still appears by name.
   }
@@ -121,7 +142,7 @@ async function describeSkill(root, file, fallbackName, format) {
   return {
     name: fields.name ?? fallbackName,
     description: fields.description ?? '',
-    path: file,
+    path: displayPath,
     rootId: root.id,
     rootLabel: root.label,
     format,
@@ -146,14 +167,14 @@ export async function scanSkillRoot(root) {
     if (entry.name.startsWith('.')) continue
     if (entry.isDirectory()) {
       const file = path.join(root.path, entry.name, 'SKILL.md')
-      try {
-        if (!(await stat(file)).isFile()) continue
-      } catch {
-        continue
-      }
-      skills.push(await describeSkill(root, file, entry.name, 'bundle'))
+      const resolved = await realSkillFile(root, file)
+      if (resolved === undefined) continue
+      skills.push(await describeSkill(root, file, resolved.path, entry.name, 'bundle'))
     } else if (entry.isFile() && entry.name.length > 3 && entry.name.endsWith('.md')) {
-      skills.push(await describeSkill(root, path.join(root.path, entry.name), entry.name.slice(0, -3), 'flat'))
+      const file = path.join(root.path, entry.name)
+      const resolved = await realSkillFile(root, file)
+      if (resolved === undefined) continue
+      skills.push(await describeSkill(root, file, resolved.path, entry.name.slice(0, -3), 'flat'))
     }
   }
   return skills

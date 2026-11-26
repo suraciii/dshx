@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -143,6 +143,41 @@ test('rejects a non-JSON mutation', async () => {
     body: JSON.stringify({ path: path.join(root, 'beta.md'), content: 'x' }),
   })
   assert.equal(response.status, 415)
+})
+
+test('rejects and hides skills that resolve through symlinks', { skip: process.platform === 'win32' }, async () => {
+  const { base, root } = await workspace()
+  const outside = path.join(base, 'outside')
+  await mkdir(outside)
+  await writeFile(path.join(outside, 'secret.md'), 'outside secret\n')
+  await writeFile(path.join(outside, 'SKILL.md'), 'outside secret\n')
+  await mkdir(path.join(root, 'linked'))
+  await symlink(path.join(outside, 'secret.md'), path.join(root, 'linked', 'SKILL.md'))
+  await symlink(path.join(outside, 'secret.md'), path.join(root, 'flat-link.md'))
+  await symlink(outside, path.join(root, 'linked-dir'))
+
+  const route = captureRoute()
+  const list = await call(route, { method: 'GET', url: '/dshx/skills' })
+  assert.equal(list.status, 200)
+  assert.deepEqual(list.body.value.skills.map(skill => skill.name), ['alpha', 'beta'])
+
+  for (const file of [
+    path.join(root, 'linked', 'SKILL.md'),
+    path.join(root, 'flat-link.md'),
+    path.join(root, 'linked-dir', 'SKILL.md'),
+  ]) {
+    const read = await call(route, { method: 'GET', url: `/dshx/skills/file?path=${encodeURIComponent(file)}` })
+    assert.equal(read.status, 403, file)
+    const save = await call(route, {
+      method: 'PUT',
+      url: '/dshx/skills/file',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: file, content: 'changed' }),
+    })
+    assert.equal(save.status, 403, file)
+  }
+  assert.equal(await readFile(path.join(outside, 'secret.md'), 'utf8'), 'outside secret\n')
+  assert.equal(await readFile(path.join(outside, 'SKILL.md'), 'utf8'), 'outside secret\n')
 })
 
 test('rejects an invalid skill name on create', async () => {

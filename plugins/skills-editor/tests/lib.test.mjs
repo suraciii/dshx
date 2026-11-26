@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import {
-  isInside, isSkillPath, readFrontmatter, renderSkillFile, rootForFile, scanSkillRoot,
+  isInside, isSkillPath, readFrontmatter, realSkillFile, renderSkillFile, rootForFile, scanSkillRoot,
 } from '../lib.js'
 
 test('readFrontmatter reads flat display fields', () => {
@@ -60,6 +60,23 @@ test('scanSkillRoot lists bundles and flat files, skipping hidden entries', asyn
   assert.equal(skills[0].format, 'bundle')
   assert.equal(skills[1].format, 'flat')
   assert.equal(skills[0].rootId, 'user-dsh')
+})
+
+test('realSkillFile rejects symlinked files and directories', { skip: process.platform === 'win32' }, async () => {
+  const base = await mkdtemp(path.join(tmpdir(), 'dshx-skills-'))
+  const rootPath = path.join(base, 'skills')
+  await mkdir(path.join(rootPath, 'alpha'), { recursive: true })
+  await writeFile(path.join(rootPath, 'alpha', 'SKILL.md'), '---\nname: alpha\n---\n')
+  const root = { id: 'user-dsh', kind: 'user', path: rootPath, label: 'tmp' }
+  assert.ok(await realSkillFile(root, path.join(rootPath, 'alpha', 'SKILL.md')))
+
+  const outside = path.join(base, 'outside')
+  await mkdir(outside)
+  await writeFile(path.join(outside, 'SKILL.md'), 'secret')
+  await symlink(outside, path.join(rootPath, 'linked'))
+  assert.equal(await realSkillFile(root, path.join(rootPath, 'linked', 'SKILL.md')), undefined)
+  await symlink(path.join(outside, 'SKILL.md'), path.join(rootPath, 'flat-link.md'))
+  assert.equal(await realSkillFile(root, path.join(rootPath, 'flat-link.md')), undefined)
 })
 
 test('rootForFile resolves only editable user skill files', async () => {

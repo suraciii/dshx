@@ -10,10 +10,11 @@
  * @module skills-editor
  */
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
-  MAX_SKILL_BYTES, SKILL_NAME, isInside, isSkillPath, renderSkillFile, rootForFile, scanSkillRoot, userSkillRoots,
+  MAX_SKILL_BYTES, SKILL_NAME, isInside, isSkillPath, realSkillFile, renderSkillFile, rootForFile, scanSkillRoot,
+  userSkillRoots,
 } from './lib.js'
 
 /** Plugin name reported to the Loader. */
@@ -126,7 +127,26 @@ function resolveSkillFile(input) {
   if (!isSkillPath(root.path, file)) {
     throw new HttpError(400, 'invalid-path', 'path must be <root>/<name>/SKILL.md or <root>/<name>.md')
   }
-  return file
+  return { file, root }
+}
+
+/** Resolve one existing skill file, rejecting symlinks and escapes out of its root. */
+async function resolveSafeSkillFile(input) {
+  const { file, root } = resolveSkillFile(input)
+  let info
+  try {
+    info = await lstat(file)
+  } catch {
+    throw new HttpError(404, 'not-found', 'skill file not found')
+  }
+  if (info.isSymbolicLink()) {
+    throw new HttpError(403, 'forbidden-path', 'skill files must not be symlinks')
+  }
+  const resolved = await realSkillFile(root, file)
+  if (resolved === undefined) {
+    throw new HttpError(403, 'forbidden-path', 'skill file must stay inside its user root')
+  }
+  return { display: file, canonical: resolved.path, info: resolved.info }
 }
 
 /** List roots and their skills. */
@@ -148,42 +168,28 @@ async function listSkills() {
 
 /** Read one skill file for editing. */
 async function readSkillFile(fileInput) {
-  const file = resolveSkillFile(fileInput)
-  let info
-  try {
-    info = await stat(file)
-  } catch {
-    throw new HttpError(404, 'not-found', 'skill file not found')
-  }
-  if (!info.isFile()) throw new HttpError(404, 'not-found', 'skill file not found')
+  const { display, canonical, info } = await resolveSafeSkillFile(fileInput)
   if (info.size > MAX_SKILL_BYTES) throw new HttpError(413, 'too-large', 'skill file is too large')
-  return { path: file, content: await readFile(file, 'utf8'), mtimeMs: info.mtimeMs }
+  return { path: display, content: await readFile(canonical, 'utf8'), mtimeMs: info.mtimeMs }
 }
 
 /** Save edited content over an existing skill file. */
 async function saveSkillFile(body) {
-  const file = resolveSkillFile(body?.path)
   const content = body?.content
   if (typeof content !== 'string') throw new HttpError(400, 'invalid-body', 'content is required')
   if (Buffer.byteLength(content, 'utf8') > MAX_SKILL_BYTES) {
     throw new HttpError(413, 'too-large', 'content exceeds the skill file limit')
   }
-  let info
-  try {
-    info = await stat(file)
-  } catch {
-    throw new HttpError(404, 'not-found', 'skill file not found')
-  }
-  if (!info.isFile()) throw new HttpError(404, 'not-found', 'skill file not found')
-  const temporary = `${file}.dshx-${process.pid}-${Date.now()}.tmp`
+  const { display, canonical, info } = await resolveSafeSkillFile(body?.path)
+  const temporary = `${canonical}.dshx-${process.pid}-${Date.now()}.tmp`
   try {
     await writeFile(temporary, content, { mode: info.mode & 0o777 })
-    await rename(temporary, file)
+    await rename(temporary, canonical)
   } catch (error) {
     await unlink(temporary).catch(() => {})
     throw error
   }
-  return { path: file, mtimeMs: (await stat(file)).mtimeMs }
+  return { path: display, mtimeMs: (await stat(canonical)).mtimeMs }
 }
 
 /** Create a new directory-bundle skill in one user root. */
@@ -202,10 +208,17 @@ async function createSkill(body) {
   }
   const root = userSkillRoots().find(candidate => path.resolve(candidate.path) === path.resolve(String(body?.root ?? '')))
   if (root === undefined) throw new HttpError(400, 'invalid-root', 'root must be a user skill root')
-  const directory = path.join(root.path, name)
-  if (!isInside(root.path, directory)) throw new HttpError(400, 'invalid-name', 'name escapes the skill root')
-  if (existsSync(directory)) throw new HttpError(409, 'exists', 'skill already exists')
   await mkdir(root.path, { recursive: true })
+  const rootReal = await realpath(root.path)
+  const directory = path.join(rootReal, name)
+  if (!isInside(rootReal, directory)) throw new HttpError(400, 'invalid-name', 'name escapes the skill root')
+  try {
+    await lstat(directory)
+    throw new HttpError(409, 'exists', 'skill already exists')
+  } catch (error) {
+    if (error instanceof HttpError) throw error
+    if (error?.code !== 'ENOENT') throw error
+  }
   try {
     await mkdir(directory)
   } catch (error) {
@@ -214,7 +227,7 @@ async function createSkill(body) {
   }
   const file = path.join(directory, 'SKILL.md')
   await writeFile(file, renderSkillFile(name, description, bodyText), 'utf8')
-  return { path: file, name }
+  return { path: path.join(root.path, name, 'SKILL.md'), name }
 }
 
 /** Dispatch one request under the route prefix. */
