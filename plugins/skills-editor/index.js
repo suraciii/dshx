@@ -9,6 +9,7 @@
  *
  * @module skills-editor
  */
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { lstat, mkdir, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -65,10 +66,8 @@ function sendError(response, error) {
     sendJson(response, error.status, { ok: false, error: { code: error.code, message: error.message } })
     return
   }
-  sendJson(response, 500, {
-    ok: false,
-    error: { code: 'internal', message: String(error?.message ?? error) },
-  })
+  console.error('skills-editor: request failed', error)
+  sendJson(response, 500, { ok: false, error: { code: 'internal', message: 'internal error' } })
 }
 
 /** Reject a cross-origin mutation; same-origin fetches keep the browser session authoritative. */
@@ -181,9 +180,9 @@ async function saveSkillFile(body) {
     throw new HttpError(413, 'too-large', 'content exceeds the skill file limit')
   }
   const { display, canonical, info } = await resolveSafeSkillFile(body?.path)
-  const temporary = `${canonical}.dshx-${process.pid}-${Date.now()}.tmp`
+  const temporary = `${canonical}.dshx-${randomUUID()}.tmp`
   try {
-    await writeFile(temporary, content, { mode: info.mode & 0o777 })
+    await writeFile(temporary, content, { mode: info.mode & 0o777, flag: 'wx' })
     await rename(temporary, canonical)
   } catch (error) {
     await unlink(temporary).catch(() => {})

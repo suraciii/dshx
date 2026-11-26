@@ -132,6 +132,24 @@ window.__ModuleLoader__.load({
         : view
     }
 
+    /**
+     * Hold one in-flight save; `begin` is synchronous, so repeated key events cannot interleave.
+     * @returns the begin/end pair.
+     */
+    function createSaveGate() {
+      let pending = false
+      return {
+        begin() {
+          if (pending) return false
+          pending = true
+          return true
+        },
+        end() {
+          pending = false
+        },
+      }
+    }
+
     /** The sidebar entry glyph. */
     function PanelIcon({ size }) {
       return h('svg', {
@@ -171,6 +189,8 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = React.useState(undefined)
       const [busy, setBusy] = React.useState(false)
       const [form, setForm] = React.useState({ name: '', description: '', body: '', root: '' })
+      const saveGate = React.useRef(null)
+      if (saveGate.current === null) saveGate.current = createSaveGate()
 
       const load = React.useCallback(async () => {
         setCatalog(current => ({ ...current, status: 'loading', error: undefined }))
@@ -200,6 +220,7 @@ window.__ModuleLoader__.load({
 
       const save = React.useCallback(async () => {
         if (view.kind !== 'edit') return
+        if (!saveGate.current.begin()) return
         const target = { path: view.skill.path, content: view.content }
         setBusy(true)
         setNotice(undefined)
@@ -211,6 +232,7 @@ window.__ModuleLoader__.load({
         } catch (error) {
           setNotice({ kind: 'error', text: messageOf(error) })
         } finally {
+          saveGate.current.end()
           setBusy(false)
         }
       }, [load, t, view])
@@ -398,6 +420,6 @@ window.__ModuleLoader__.load({
     }
 
     // `internals` exposes the save race transition to node:test without a DOM.
-    return { inject: ['slots', 'locale'], apply, internals: { settleSave } }
+    return { inject: ['slots', 'locale'], apply, internals: { settleSave, createSaveGate } }
   },
 })
