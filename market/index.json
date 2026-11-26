@@ -41,19 +41,6 @@
           "engines": {
             "dsh": "^0.2.3-alpha.2"
           }
-        },
-        {
-          "version": "0.1.0",
-          "publishTimestamp": 1795683055,
-          "source": {
-            "type": "git",
-            "url": "https://github.com/suraciii/dshx",
-            "commit": "0d5795b2ee4661f280d146cd16926faac33a0373",
-            "path": "plugins/skills-editor"
-          },
-          "engines": {
-            "dsh": "^0.2.3-alpha.2"
-          }
         }
       ]
     },
