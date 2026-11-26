@@ -8,5 +8,41 @@
     "en": "Personal DeepSeek Harness plugins.",
     "zh": "个人 DeepSeek Harness 插件。"
   },
-  "plugins": []
+  "plugins": [
+    {
+      "name": "@dshx/skills-editor",
+      "title": {
+        "en": "Skills editor",
+        "zh": "技能编辑器"
+      },
+      "description": {
+        "en": "Browse, create, and edit user skill files from the sidebar.",
+        "zh": "在侧栏浏览、创建和编辑用户技能文件。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgdmlld0JveD0iMCAwIDM2IDM2Ij4KICA8cmVjdCB4PSIzIiB5PSIzIiB3aWR0aD0iMzAiIGhlaWdodD0iMzAiIHJ4PSI4IiBmaWxsPSJoc2woMjQwLCA2MiUsIDUyJSkiLz4KICA8cGF0aCBkPSJNMTIgMjQgTDE4IDEyIEwyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgo8L3N2Zz4K",
+      "author": "suraciii",
+      "repository": {
+        "url": "https://github.com/suraciii/dshx",
+        "directory": "plugins/skills-editor"
+      },
+      "dist-tags": {
+        "latest": "0.1.0"
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1795683055,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/suraciii/dshx",
+            "commit": "0d5795b2ee4661f280d146cd16926faac33a0373",
+            "path": "plugins/skills-editor"
+          },
+          "engines": {
+            "dsh": "^0.2.3-alpha.2"
+          }
+        }
+      ]
+    }
+  ]
 }
