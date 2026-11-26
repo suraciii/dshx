@@ -1,0 +1,66 @@
+{
+  "plugins": [
+    {
+      "name": "dsh-mermaid",
+      "title": {
+        "en": "Mermaid"
+      },
+      "description": {
+        "en": "Render and edit Mermaid code blocks in DeepSeek Harness with diagram, code, and inline editor views."
+      },
+      "author": "Mrmo072",
+      "homepage": "https://github.com/MrmoLabs/dsh-mermaid#readme",
+      "repository": {
+        "url": "https://github.com/MrmoLabs/dsh-mermaid"
+      },
+      "metadata": {
+        "keywords": [
+          "deepseek-harness",
+          "dsh",
+          "mermaid",
+          "diagram"
+        ]
+      },
+      "dist-tags": {
+        "latest": "0.5.2"
+      },
+      "versions": [
+        {
+          "version": "0.5.2",
+          "publishTimestamp": 1795274466,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {}
+        }
+      ]
+    },
+    {
+      "name": "@maci0/dsh-feynman",
+      "title": {
+        "en": "Feynman"
+      },
+      "description": {
+        "en": "Feynman-style research workflows for DeepSeek Harness behind one /feynman command (deepresearch, review, audit, review-loop, …)"
+      },
+      "repository": {
+        "url": "https://github.com/maci0/dsh-feynman"
+      },
+      "dist-tags": {
+        "latest": "0.24.4"
+      },
+      "versions": [
+        {
+          "version": "0.24.4",
+          "publishTimestamp": 1795496104,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.4 <0.3.0"
+          }
+        }
+      ]
+    }
+  ]
+}

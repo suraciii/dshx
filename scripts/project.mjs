@@ -8,6 +8,7 @@ export const ROOT = path.resolve(import.meta.dirname, '..')
 export const PLUGINS_DIR = path.join(ROOT, 'plugins')
 export const MARKET_DIR = path.join(ROOT, 'market')
 export const MARKET_INDEX = path.join(MARKET_DIR, 'index.json')
+export const MARKET_UPSTREAM = path.join(MARKET_DIR, 'upstream.json')
 
 const manifest = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'))
 

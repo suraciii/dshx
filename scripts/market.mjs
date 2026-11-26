@@ -8,11 +8,11 @@
  * Run: pnpm market [--commit <ref>] [--check]
  */
 import { execFileSync } from 'node:child_process'
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
 import {
-  AUTHOR, MARKET_DIR, MARKET_INDEX, MARKET_URL, PLUGINS_DIR, REPOSITORY_URL, ROOT,
+  AUTHOR, MARKET_DIR, MARKET_INDEX, MARKET_UPSTREAM, MARKET_URL, PLUGINS_DIR, REPOSITORY_URL, ROOT,
 } from './project.mjs'
 
 const ICON_TYPES = new Map([
@@ -45,16 +45,52 @@ async function readJson(file) {
   }
 }
 
-/** Inline one package icon as a data URL, or omit it when it exceeds the market bound. */
+/** Whether target resolves inside root without leaving it. */
+function insideRoot(root, target) {
+  const relative = path.relative(root, target)
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative)
+}
+
+/** Inline one package icon as a data URL, refusing links and files outside the package. */
 async function iconDataUrl(base, manifest) {
   const reference = manifest.icon ?? manifest.exports?.['./icon']
   if (typeof reference !== 'string') return undefined
   const file = path.join(base, reference.replace(/^\.\//, ''))
   const type = ICON_TYPES.get(path.extname(file).toLowerCase())
   if (type === undefined) return undefined
-  const bytes = await readFile(file)
-  if (bytes.length > MAX_INLINE_ICON_BYTES) return undefined
-  return `data:${type};base64,${bytes.toString('base64')}`
+  try {
+    const info = await lstat(file)
+    if (!info.isFile()) return undefined
+    const root = await realpath(base)
+    const real = await realpath(file)
+    if (!insideRoot(root, real)) return undefined
+    const bytes = await readFile(real)
+    if (bytes.length > MAX_INLINE_ICON_BYTES) return undefined
+    return `data:${type};base64,${bytes.toString('base64')}`
+  } catch {
+    return undefined
+  }
+}
+
+/** Inline one icon referenced by market/upstream.json; undefined when it is unusable. */
+async function inlineUpstreamIcon(relative) {
+  if (typeof relative !== 'string' || relative.trim() === '') return undefined
+  const file = path.resolve(MARKET_DIR, relative)
+  if (!insideRoot(MARKET_DIR, file)) return undefined
+  const type = ICON_TYPES.get(path.extname(file).toLowerCase())
+  if (type === undefined) return undefined
+  try {
+    const info = await lstat(file)
+    if (!info.isFile()) return undefined
+    const root = await realpath(MARKET_DIR)
+    const real = await realpath(file)
+    if (!insideRoot(root, real)) return undefined
+    const bytes = await readFile(real)
+    if (bytes.length > MAX_INLINE_ICON_BYTES) return undefined
+    return `data:${type};base64,${bytes.toString('base64')}`
+  } catch {
+    return undefined
+  }
 }
 
 /** Collect one localized display field from the package locale files. */
@@ -192,19 +228,57 @@ for (const dir of dirs) {
   })
 }
 
+let upstreamDocument
+try {
+  upstreamDocument = await readJson(MARKET_UPSTREAM)
+} catch (error) {
+  die(`market/upstream.json is invalid JSON: ${error.message}`)
+}
+let upstreamPlugins = []
+if (upstreamDocument !== undefined) {
+  if (upstreamDocument === null || typeof upstreamDocument !== 'object' || Array.isArray(upstreamDocument) || !Array.isArray(upstreamDocument.plugins)) {
+    die('market/upstream.json must be an object with a "plugins" array')
+  }
+  upstreamPlugins = upstreamDocument.plugins
+}
+const names = new Set(plugins.map(plugin => plugin.name))
+for (const raw of upstreamPlugins) {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw) || typeof raw.name !== 'string' || raw.name.trim() === '') {
+    die('market/upstream.json entries need a string name')
+  }
+  if (names.has(raw.name)) {
+    die(`market/upstream.json lists ${raw.name} more than once or collides with a local plugin`)
+  }
+  names.add(raw.name)
+  const { iconFile, ...entry } = raw
+  if (iconFile !== undefined) {
+    const icon = await inlineUpstreamIcon(iconFile)
+    if (icon === undefined) {
+      die(`market/upstream.json: iconFile ${String(iconFile)} is missing, unsupported, or over 32 KiB`)
+    }
+    entry.icon = icon
+  }
+  plugins.push(entry)
+}
+
 const document = {
   format: 1,
   title: { en: 'dshx plugins', zh: 'dshx 插件' },
-  description: { en: 'Personal DeepSeek Harness plugins.', zh: '个人 DeepSeek Harness 插件。' },
+  description: { en: 'Personal and curated DeepSeek Harness plugins.', zh: '个人与精选的 DeepSeek Harness 插件。' },
   plugins,
 }
-parseMarketIndex(document, MARKET_URL)
+try {
+  parseMarketIndex(document, MARKET_URL)
+} catch (error) {
+  die(`market/index.json would be invalid: ${error.message}`)
+}
 await mkdir(MARKET_DIR, { recursive: true })
 await writeFile(MARKET_INDEX, `${JSON.stringify(document, null, 2)}\n`)
 
-console.log(`Wrote market/index.json (${plugins.length} plugin${plugins.length === 1 ? '' : 's'})`)
+const ownCount = plugins.length - upstreamPlugins.length
+console.log(`Wrote market/index.json (${plugins.length} plugin${plugins.length === 1 ? '' : 's'}: ${ownCount} local, ${upstreamPlugins.length} listed)`)
 for (const plugin of plugins) {
-  const latest = plugin['dist-tags'].latest
+  const latest = plugin['dist-tags']?.latest ?? plugin.versions[0]?.version
   const total = plugin.versions.length
   console.log(`  ${plugin.name}  ${latest}  ${total} version${total === 1 ? '' : 's'}`)
 }

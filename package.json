@@ -19,7 +19,8 @@
     "check": "node scripts/check.mjs",
     "market": "node scripts/market.mjs",
     "test": "pnpm -r --if-present run test",
-    "print:install": "node scripts/print-install.mjs"
+    "print:install": "node scripts/print-install.mjs",
+    "market:add": "node scripts/market-add.mjs"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-plugin-market-index": "^0.2.1-alpha.4",

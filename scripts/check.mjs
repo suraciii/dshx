@@ -9,7 +9,7 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
 import { parse as parseYaml } from 'yaml'
-import { MARKET_INDEX, MARKET_URL, PLUGINS_DIR, ROOT } from './project.mjs'
+import { MARKET_INDEX, MARKET_UPSTREAM, MARKET_URL, PLUGINS_DIR, ROOT } from './project.mjs'
 
 const SCOPE = '@dshx/'
 const ID_PREFIX = 'dshx-'
@@ -308,6 +308,44 @@ async function checkMarket(dirs) {
     }
   }
   const listed = new Map(index.plugins.map(plugin => [plugin.name, plugin]))
+  let upstreamPlugins = []
+  try {
+    const upstream = JSON.parse(await readFile(MARKET_UPSTREAM, 'utf8'))
+    if (!Array.isArray(upstream?.plugins)) fail('market/upstream.json', 'plugins must be an array')
+    else upstreamPlugins = upstream.plugins
+  } catch (error) {
+    if (error.code !== 'ENOENT') fail('market/upstream.json', `unreadable or invalid JSON (${error.message})`)
+  }
+  const upstreamNames = new Set()
+  for (const plugin of upstreamPlugins) {
+    if (plugin === null || typeof plugin !== 'object' || typeof plugin.name !== 'string' || plugin.name.trim() === '') {
+      fail('market/upstream.json', 'every entry needs a string name')
+      continue
+    }
+    if (upstreamNames.has(plugin.name)) {
+      fail('market/upstream.json', `${plugin.name} is listed more than once`)
+      continue
+    }
+    upstreamNames.add(plugin.name)
+    if ([...manifests.values()].some(manifest => manifest.name === plugin.name)) {
+      fail('market/upstream.json', `${plugin.name} collides with a local plugin`)
+    }
+    if (!Array.isArray(plugin.versions) || plugin.versions.length === 0) {
+      fail('market/upstream.json', `${plugin.name} needs a non-empty versions array`)
+      continue
+    }
+    const entry = listed.get(plugin.name)
+    if (entry === undefined) {
+      warn('market/upstream.json', `${plugin.name} is missing from market/index.json; run pnpm market`)
+      continue
+    }
+    for (const version of plugin.versions) {
+      if (typeof version?.version !== 'string') continue
+      if (!entry.versions.some(item => item.version === version.version)) {
+        warn('market/upstream.json', `${plugin.name}@${version.version} is missing from market/index.json; run pnpm market`)
+      }
+    }
+  }
   for (const [dir, manifest] of manifests) {
     const plugin = listed.get(manifest.name)
     if (plugin === undefined) {
@@ -321,7 +359,9 @@ async function checkMarket(dirs) {
   }
   const names = new Set([...manifests.values()].map(manifest => manifest.name))
   for (const name of listed.keys()) {
-    if (!names.has(name)) warn('market/index.json', `lists ${name}, but no plugin directory declares that package`)
+    if (!names.has(name) && !upstreamNames.has(name)) {
+      warn('market/index.json', `lists ${name}, but no plugin directory declares that package`)
+    }
   }
 }
 

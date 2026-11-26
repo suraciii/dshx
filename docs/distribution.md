@@ -55,7 +55,7 @@ https://raw.githubusercontent.com/suraciii/dshx/main/market/index.json
 
 ### 索引内容
 
-每个插件一条：`name`、`title`、`description`（取自 `locale/*.json`）、`icon`（内联 data URL，≤ 32 KiB，所以索引是单文件、不依赖同源静态资源）、`repository`（本仓库 + `plugins/<name>`）、`versions[]` 和 `dist-tags.latest`。
+每个插件一条：`name`、`title`、`description`、`icon`、`repository`、`versions[]` 和 `dist-tags.latest`。本地插件的 `title`/`description` 取自 `locale/*.json`，`icon` 内联成 data URL（≤ 32 KiB，索引保持单文件、不依赖同源静态资源），`repository` 指向本仓库的 `plugins/<name>`。第三方插件条目来自 `market/upstream.json`，`icon` 可选，`source` 可以是 npm 或 git。
 
 每个版本：
 
@@ -73,7 +73,7 @@ https://raw.githubusercontent.com/suraciii/dshx/main/market/index.json
 }
 ```
 
-`publishTimestamp` 取钉住 commit 的 committer 时间；`engines.dsh` 原样复制包里的范围。
+本地插件版本的 `publishTimestamp` 取钉住 commit 的 committer 时间；npm 条目取 package 的发布时间。`engines.dsh` 原样复制来源 manifest 的范围，来源没声明时留空。
 
 ### 发布流程
 
@@ -85,13 +85,52 @@ https://raw.githubusercontent.com/suraciii/dshx/main/market/index.json
 
 `pnpm market` 会验证钉住的 commit 里确实有当前版本，工作区没提交或没 bump 版本都会直接报错。
 
-### 索引是 append-only 的
+### 索引对本地插件是 append-only 的
 
-生成器保留索引里已有版本及它们的 commit pin，只有新版本号才会新增条目。所以：
+对本地插件，生成器保留索引里已有版本及它们的 commit pin，只有新版本号才会新增条目；第三方条目每次都由 `market/upstream.json` 重新生成。所以：
 
-- 同一个版本只发布一次；改了代码要 bump 版本才会体现在市场里。
+- 本地插件同一个版本只发布一次；改了代码要 bump 版本才会体现在市场里。
 - 不要手改 `market/index.json`；改插件后重跑 `pnpm market`。
 - 索引不会列出未发布的版本。
+
+### 收录第三方插件（不托管代码）
+
+`market/upstream.json` 是第三方插件的精选清单，`pnpm market` 会把它合并进 `market/index.json`。代码不在本仓库，安装来自 npm registry 或对方仓库里的固定 commit。
+
+npm 插件：
+
+```sh
+pnpm market:add dsh-mermaid@0.5.2   # 省略版本则用 latest
+pnpm market
+```
+
+`market:add` 从 npm registry 读取版本、发布时间、`engines.dsh`、描述和仓库地址，写入 `market/upstream.json`；它只接受在 npm manifest 里声明了 `dsh.bundle.patch` 的包。之后可以手改 `title` / `description`。图标放在 `market/icons/<name>.svg`，在条目里加 `"iconFile": "icons/<name>.svg"`（≤ 32 KiB，生成时内联为 data URL）。
+
+Git 插件直接写进 `market/upstream.json`：
+
+```json
+{
+  "name": "dsh-plugin-foo",
+  "title": { "en": "Foo" },
+  "versions": [{
+    "version": "0.3.0",
+    "publishTimestamp": 1790000000,
+    "source": {
+      "type": "git",
+      "url": "https://github.com/owner/repo",
+      "commit": "<40位 SHA>",
+      "path": "packages/foo"
+    },
+    "engines": { "dsh": "^0.2.3-alpha.2" }
+  }]
+}
+```
+
+- 索引的 `source` 只支持 `npm` 和 `git`；tarball URL 不能写进索引，但可以直接用 `dsh plugin add` 安装。
+- git 的 `commit` 必须是完整 SHA，安装时从对方仓库拉取，不经过本仓库。
+- `engines.dsh` 从对方 manifest 原样抄；对方没声明就留空 `{}`，安装时 DSH 会按实际 manifest 重新校验。
+- 一个插件可以累加多个版本条目；`pnpm market` 不联网，`market:add` 才访问 npm registry。
+- 索引是未签名的精选声明，不构成背书；第三方插件代码在 DSH 进程内运行，安装前先看来源。
 
 ### 换托管位置
 

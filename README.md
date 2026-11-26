@@ -24,6 +24,7 @@ plugins/<name>/              一个插件一个目录，互不引用
 scripts/                     脚手架、校验、市场索引、安装命令
 templates/plugin/            新插件模板
 market/index.json            插件市场索引（生成物，不手改）
+market/upstream.json         第三方插件精选列表（不托管代码）
 ```
 
 字段含义、加载链路和安装形态见 [docs/plugin-anatomy.md](docs/plugin-anatomy.md)；URL 安装和市场发布见 [docs/distribution.md](docs/distribution.md)。
@@ -85,8 +86,9 @@ tarball URL 和可选的 registry 安装方式见 [docs/distribution.md](docs/di
 本仓库同时是一个 DSH 自定义插件索引：
 
 ```sh
-pnpm market         # 生成 market/index.json（format 1）
-pnpm market --check # 只校验
+pnpm market                        # 生成 market/index.json（format 1）
+pnpm market --check                # 只校验
+pnpm market:add <name>[@<version>] # 收录第三方 npm 插件（不托管代码）
 ```
 
 提交后的索引地址：
@@ -95,7 +97,9 @@ pnpm market --check # 只校验
 https://raw.githubusercontent.com/suraciii/dshx/main/market/index.json
 ```
 
-在 **Plugins** 页确认 **Custom plugin indexes** 已打开（没有 **Discover** 标签时先开它），进入 **Discover → 添加索引** 填上面的 URL，即可浏览和安装。索引只列出已发布并钉住 commit 的版本；发布流程和限制见 [docs/distribution.md](docs/distribution.md)。
+在 **Plugins** 页确认 **Custom plugin indexes** 已打开（没有 **Discover** 标签时先开它），进入 **Discover → 添加索引** 填上面的 URL，即可浏览和安装。索引只列出已发布的版本：本地插件钉 commit，第三方 npm 插件钉版本。
+
+第三方插件可以只登记、不托管代码：在 `market/upstream.json` 里写 npm 或 git 源（`pnpm market:add` 能直接从 npm registry 生成条目），`pnpm market` 合并进索引，安装仍从 npm 或对方的 git 仓库进行。见 [docs/distribution.md](docs/distribution.md#收录第三方插件不托管代码)。
 
 ## 约定
 
@@ -104,7 +108,7 @@ https://raw.githubusercontent.com/suraciii/dshx/main/market/index.json
 - **不 import DSH 运行时。** Host 侧服务从 `ctx` 取；客户端只从模块表 `require('react')`，不直接引 `@deepseek-ai/dsh-*`。
 - **显示元数据属于交付物。** `locale/*.json`、`icon.svg`、`docs/DETAIL.md` 缺一不可。
 - **`engines.dsh` 跟随本机 DSH 版本**（当前 `^0.2.3-alpha.2`）。升级 DSH 后逐个插件改并重新验证。
-- **市场索引是生成物。** `market/index.json` 由 `pnpm market` 产出并钉住已发布的 commit，不要手改；没 bump 版本就不会产生新条目。
+- **市场索引是生成物。** `market/index.json` 由 `pnpm market` 产出：本地插件条目钉住已发布的 commit，第三方条目钉住 npm 版本或对方 git commit，不要手改。本地插件没 bump 版本就不会产生新条目；第三方条目维护在 `market/upstream.json`，改完重跑 `pnpm market`。
 - **profile 不手改。** 安装、卸载、禁用走 `dsh plugin` 或 **Plugins** 页，不手写 profile 的 `package.json` 与 `cordis.patch.yml`。
 - 每个插件注册的资源都要用 `ctx.effect` / `ctx.on` 并返回清理函数；可注册的贡献都是 effect。
 
