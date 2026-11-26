@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "es2024",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "checkJs": false
+  },
+  "include": ["plugins/**/*.js", "scripts/**/*.mjs", "templates/**/*.js", "templates/**/*.mjs"]
+}

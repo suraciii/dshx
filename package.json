@@ -1,0 +1,21 @@
+{
+  "name": "dshx",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal DeepSeek Harness plugin monorepo",
+  "license": "MIT",
+  "packageManager": "pnpm@11.21.0",
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
+  },
+  "scripts": {
+    "new-plugin": "node scripts/new-plugin.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "pnpm -r --if-present run test",
+    "print:install": "node scripts/print-install.mjs"
+  },
+  "devDependencies": {
+    "yaml": "^2.8.1"
+  }
+}

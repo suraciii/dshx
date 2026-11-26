@@ -1,0 +1,92 @@
+# dshx
+
+个人 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件 monorepo。每个 `plugins/<name>` 是一个独立 bundle，装进某个 DSH profile 后对该 profile 的所有会话生效。
+
+## 命名
+
+- 仓库 `dshx`（GitHub `suraciii/dshx`）：`dsh` + `x`，表示 DSH extensions。npm 上 `dshx` 尚未被占用。
+- 插件包 `@dshx/<name>`，目录 `plugins/<name>`，插件行 id `dshx-<name>`（`cordis.patch.yml` 里，profile 内全局唯一）。
+- 显示名用英文 sentence case（只大写第一个词），例如 `Skill editor`；中文名写在 `locale/zh.json`。
+
+## 结构
+
+```
+plugins/<name>/              一个插件一个目录，互不引用
+├── package.json             bundle 清单：dsh.bundle.patch、exports、files、engines
+├── cordis.patch.yml         向 profile 插入插件行
+├── index.js                 Host 侧入口（ESM，无构建）
+├── client.js                Web 客户端入口（仅 --ui 插件）
+├── locale/{en,zh}.json      显示名、描述、详情页路径
+├── icon.svg                 插件图标（< 256 KiB）
+├── docs/DETAIL.md           Plugins 页的详情文档
+├── README.md
+└── tests/plugin.test.mjs    node:test 单测
+scripts/                     脚手架、校验、安装命令
+templates/plugin/            新插件模板
+```
+
+字段含义、加载链路和安装形态见 [docs/plugin-anatomy.md](docs/plugin-anatomy.md)。
+
+## 新建插件
+
+```sh
+pnpm install
+pnpm new-plugin skill-editor --ui \
+  --title "Skill editor" \
+  --description "Browses and edits installed agent skills."
+```
+
+- 默认只生成 Host 侧；`--ui` 额外生成 `client.js` 和 `dsh.client` 声明。
+- 生成后先填掉三个 TODO，`pnpm check` 才会通过：
+  - `plugins/<name>/locale/en.json` 的 `meta.description`
+  - `plugins/<name>/locale/zh.json` 的 `meta.title`、`meta.description`
+  - `plugins/<name>/docs/DETAIL.md`
+- 需要改包名或行 id 时，改 `package.json`、`cordis.patch.yml`、`client.js` 三处即可。
+
+## 校验与测试
+
+```sh
+pnpm check   # 清单、patch、locale、图标、files 覆盖、入口语法
+pnpm test    # 递归执行各插件的 node:test
+```
+
+`pnpm check` 在 `plugins/` 为空时直接通过，适合刚建仓库时跑。
+
+## 安装到 profile
+
+开发时用本地目录。pnpm 会存成 `link:`，改文件后 profile 重新组合即生效：
+
+```sh
+dsh plugin --profile web add --save-exact "$PWD/plugins/<name>"
+```
+
+固定提交的 Git 安装（monorepo 子目录，注意 `#commit&path:/...`）：
+
+```sh
+dsh plugin --profile web add --save-exact \
+  'git+https://github.com/suraciii/dshx.git#<40位commit>&path:/plugins/<name>'
+```
+
+`pnpm print:install` 按当前 `$DSH_PROFILE`（默认 `web`）打印全部插件的上述两条命令。
+
+装完重启 `dsh web` 并刷新页面，在 **Plugins** 页确认 bundle 已启用；之后改 Host 代码或 patch 时，用 **Plugins** 页重新启用一次（`set_plugin` 会触发重新组合），或重启。
+
+卸载：`dsh plugin --profile web remove @dshx/<name>`，再到 **Plugins** 页取消选中。
+
+## 约定
+
+- **不构建。** 仓库里提交的 ESM JavaScript 就是 DSH 直接加载的代码，没有 `lib/`、没有编译步骤；官方插件模板和 `window.__ModuleLoader__` 客户端格式也都是纯 JS。
+- **一插件一 bundle，互不引用。** 插件按 Git 子目录或 npm 单独安装，`workspace:*` 在仓库外解析不了，所以插件之间不共享包；要复用就复制。
+- **不 import DSH 运行时。** Host 侧服务从 `ctx` 取；客户端只从模块表 `require('react')`，不直接引 `@deepseek-ai/dsh-*`。
+- **显示元数据属于交付物。** `locale/*.json`、`icon.svg`、`docs/DETAIL.md` 缺一不可。
+- **`engines.dsh` 跟随本机 DSH 版本**（当前 `^0.2.3-alpha.2`）。升级 DSH 后逐个插件改并重新验证。
+- **profile 不手改。** 安装、卸载、禁用走 `dsh plugin` 或 **Plugins** 页，不手写 profile 的 `package.json` 与 `cordis.patch.yml`。
+- 每个插件注册的资源都要用 `ctx.effect` / `ctx.on` 并返回清理函数；可注册的贡献都是 effect。
+
+## 发布（以后）
+
+npm scope `@dshx`：注册 org 后去掉 `private`、补 `publishConfig: { "access": "public" }`，即可按 `@dshx/<name>@<version>` 发布。暂时只走 Git 安装也完全可用。
+
+## License
+
+MIT

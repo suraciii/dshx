@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "{{title}}",
+    "description": "TODO: 用一句中文说明 {{title}} 提供什么。",
+    "detail": "docs/DETAIL.md"
+  }
+}
