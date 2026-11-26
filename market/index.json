@@ -26,9 +26,22 @@
         "directory": "plugins/skills-editor"
       },
       "dist-tags": {
-        "latest": "0.1.0"
+        "latest": "0.1.1"
       },
       "versions": [
+        {
+          "version": "0.1.1",
+          "publishTimestamp": 1795691474,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/suraciii/dshx",
+            "commit": "a2eaa74d07d1a89e77b49084b511ecbf66240de1",
+            "path": "plugins/skills-editor"
+          },
+          "engines": {
+            "dsh": "^0.2.3-alpha.2"
+          }
+        },
         {
           "version": "0.1.0",
           "publishTimestamp": 1795683055,
