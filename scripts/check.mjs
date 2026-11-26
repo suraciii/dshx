@@ -7,10 +7,10 @@
 import { spawnSync } from 'node:child_process'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
 import { parse as parseYaml } from 'yaml'
+import { MARKET_INDEX, MARKET_URL, PLUGINS_DIR, ROOT } from './project.mjs'
 
-const ROOT = path.resolve(import.meta.dirname, '..')
-const PLUGINS_DIR = path.join(ROOT, 'plugins')
 const SCOPE = '@dshx/'
 const ID_PREFIX = 'dshx-'
 const ICON_MAX_BYTES = 256 * 1024
@@ -283,6 +283,48 @@ async function checkPlugin(dir) {
   rows.push({ dir, name: manifest.name, version: manifest.version, kind: client ? 'host + web' : 'host' })
 }
 
+/** Validate market/index.json against format 1 and the current plugin manifests. */
+async function checkMarket(dirs) {
+  let document
+  try {
+    document = JSON.parse(await readFile(MARKET_INDEX, 'utf8'))
+  } catch (error) {
+    if (error.code !== 'ENOENT') fail('market/index.json', `unreadable or invalid JSON (${error.message})`)
+    return
+  }
+  let index
+  try {
+    index = parseMarketIndex(document, MARKET_URL)
+  } catch (error) {
+    fail('market/index.json', error.message)
+    return
+  }
+  const manifests = new Map()
+  for (const dir of dirs) {
+    try {
+      manifests.set(dir, JSON.parse(await readFile(path.join(PLUGINS_DIR, dir, 'package.json'), 'utf8')))
+    } catch {
+      // checkPlugin already reports the broken manifest.
+    }
+  }
+  const listed = new Map(index.plugins.map(plugin => [plugin.name, plugin]))
+  for (const [dir, manifest] of manifests) {
+    const plugin = listed.get(manifest.name)
+    if (plugin === undefined) {
+      warn(dir, 'market/index.json has no entry for this plugin; run pnpm market')
+      continue
+    }
+    const newest = plugin.versions[0]?.version
+    if (newest !== manifest.version) {
+      warn(dir, `market/index.json lists ${newest ?? 'no version'}, manifest is ${manifest.version}; run pnpm market`)
+    }
+  }
+  const names = new Set([...manifests.values()].map(manifest => manifest.name))
+  for (const name of listed.keys()) {
+    if (!names.has(name)) warn('market/index.json', `lists ${name}, but no plugin directory declares that package`)
+  }
+}
+
 /** Print the collected results and set the exit code. */
 function printReport() {
   if (rows.length > 0) {
@@ -312,5 +354,6 @@ if (dirs.length === 0) {
   console.log('No plugins yet. Scaffold one with: pnpm new-plugin <name>')
 } else {
   for (const dir of dirs) await checkPlugin(dir)
-  printReport()
 }
+await checkMarket(dirs)
+printReport()

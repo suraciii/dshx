@@ -4,7 +4,12 @@
   "private": true,
   "type": "module",
   "description": "Personal DeepSeek Harness plugin monorepo",
+  "author": "suraciii",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/suraciii/dshx.git"
+  },
   "packageManager": "pnpm@11.21.0",
   "engines": {
     "node": "^24.22.3 || >=26.13.1"
@@ -12,10 +17,12 @@
   "scripts": {
     "new-plugin": "node scripts/new-plugin.mjs",
     "check": "node scripts/check.mjs",
+    "market": "node scripts/market.mjs",
     "test": "pnpm -r --if-present run test",
     "print:install": "node scripts/print-install.mjs"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-plugin-market-index": "^0.2.1-alpha.4",
     "yaml": "^2.8.1"
   }
 }
