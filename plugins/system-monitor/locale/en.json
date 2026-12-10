@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "System monitor",
+    "description": "Shows this machine's CPU, memory, and storage in the sidebar and a configurable detail panel.",
+    "detail": "docs/DETAIL.md"
+  }
+}

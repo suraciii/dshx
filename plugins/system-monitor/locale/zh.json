@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "系统监视器",
+    "description": "在侧栏和可配置面板中显示本机 CPU、内存与硬盘占用。",
+    "detail": "docs/DETAIL.md"
+  }
+}

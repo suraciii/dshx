@@ -34,6 +34,7 @@ market/upstream.json         第三方插件精选列表（不托管代码）
 | 插件 | 能力 |
 |---|---|
 | [skills-editor](plugins/skills-editor/README.md) | 左侧栏 **Skills** 面板：浏览、编辑、新建 `~/.dsh/skills` 与 `~/.agents/skills` 下的技能文件 |
+| [system-monitor](plugins/system-monitor/README.md) | 可配置的 CPU / 内存 / 硬盘面板：选择指标、挂载点与侧栏摘要 |
 
 ## 新建插件
 
