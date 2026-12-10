@@ -1,0 +1,3 @@
+- insert:
+    - id: dshx-command-reminders
+      name: '@dshx/command-reminders'
