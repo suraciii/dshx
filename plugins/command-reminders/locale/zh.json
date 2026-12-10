@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "命令提醒",
+    "description": "shell 命令命中你写的规则后，向 agent 注入一段提醒；添加规则前不生效。",
+    "detail": "docs/DETAIL.md"
+  }
+}

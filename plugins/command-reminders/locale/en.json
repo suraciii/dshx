@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Command reminders",
+    "description": "Injects a prompt you write after shell commands that match your rules; nothing is injected until you add a rule.",
+    "detail": "docs/DETAIL.md"
+  }
+}
