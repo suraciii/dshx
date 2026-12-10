@@ -1,0 +1,3 @@
+- insert:
+    - id: dshx-system-monitor
+      name: '@dshx/system-monitor'
