@@ -17,6 +17,7 @@
   "scripts": {
     "new-plugin": "node scripts/new-plugin.mjs",
     "check": "node scripts/check.mjs",
+    "compat": "node scripts/compat.mjs",
     "market": "node scripts/market.mjs",
     "test": "pnpm -r --if-present run test",
     "print:install": "node scripts/print-install.mjs",

@@ -2,6 +2,8 @@
 
 `@dshx/skills-editor` — 在 DSH 左侧栏加一个 **Skills** 面板，浏览、编辑、新建用户技能文件。
 
+支持的 DSH 版本：`>=0.2.2-rc.5 <0.4.0`（见 [兼容策略](../../docs/compatibility.md)）。
+
 ## 安装
 
 ```sh

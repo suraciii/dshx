@@ -18,7 +18,7 @@ Repository of DeepSeek Harness plugin bundles. Each directory under `plugins/` i
 - **No runtime imports from `@deepseek-ai/*`.** Host services arrive through `ctx`; client code requires `react` from the module table only.
 - **No shared internal packages.** Each bundle is installed alone from a git subdirectory or npm, so `workspace:*` dependencies and cross-plugin imports must not appear.
 - **Registrations are effects.** Register every resource with `ctx.effect` / `ctx.on` and return its cleanup.
-- **Keep `engines.dsh` current.** It must accept the DSH version the target profile runs; update it with the DSH floor in the same change.
+- **Declare a tested `engines.dsh` range.** Cover every DSH release the compatibility matrix boots, from the oldest supported release to the next breaking minor (`>=0.2.2-rc.5 <0.4.0` today). Run `pnpm compat` when DSH publishes; widen the range only after the matrix is green. See `docs/compatibility.md`.
 - **Route visible UI text through the client locale service.** No hardcoded copy; keep `locale/*.json` in sync.
 - **Fill scaffold placeholders.** `pnpm check` rejects `TODO` in `meta.title`, `meta.description`, and `docs/DETAIL.md`; run it together with `pnpm test` before proposing a commit.
 - **Never edit a DSH profile directly.** Installation, removal, and enabling go through `dsh plugin` or the Plugins page. Do not install into the user's profile unless asked.

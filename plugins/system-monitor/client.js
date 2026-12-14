@@ -2071,7 +2071,18 @@ window.__ModuleLoader__.load({
       }, PanelIcon))
 
       ctx.slots.inject('sidebar.footer.action', () => {
-        const open = () => { ctx.layout.selectPanel(PANEL_ID) }
+        let warned = false
+        // A later DSH may not register the panel this summary opens; keep the
+        // click harmless instead of throwing out of the event handler.
+        const open = () => {
+          try {
+            ctx.layout.selectPanel(PANEL_ID)
+          } catch (error) {
+            if (warned) return
+            warned = true
+            console.warn(`system-monitor: cannot open the main panel: ${String(error)}`)
+          }
+        }
         function FooterEntry(props) {
           return h(FooterGlance, { ...props, metricsStore, preferencesStore, open })
         }

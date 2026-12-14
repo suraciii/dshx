@@ -27,7 +27,7 @@ market/index.json            插件市场索引（生成物，不手改）
 market/upstream.json         第三方插件精选列表（不托管代码）
 ```
 
-字段含义、加载链路和安装形态见 [docs/plugin-anatomy.md](docs/plugin-anatomy.md)；URL 安装和市场发布见 [docs/distribution.md](docs/distribution.md)。
+字段含义、加载链路和安装形态见 [docs/plugin-anatomy.md](docs/plugin-anatomy.md)；URL 安装和市场发布见 [docs/distribution.md](docs/distribution.md)；DSH 升级与兼容策略见 [docs/compatibility.md](docs/compatibility.md)。
 
 ## 当前插件
 
@@ -58,9 +58,12 @@ pnpm new-plugin skill-editor --ui \
 ```sh
 pnpm check   # 清单、patch、locale、图标、files 覆盖、入口语法、市场索引
 pnpm test    # 递归执行各插件的 node:test
+pnpm compat  # 在真实 DSH 版本上启动插件（默认：区间下界 + npm next）
 ```
 
 `pnpm check` 在 `plugins/` 为空时直接通过，适合刚建仓库时跑。
+
+`pnpm compat --dsh <版本>` 会在临时目录里安装指定 DSH、启动 `dsh web`，检查 Host 路由和 Client 启动清单。DSH 发新版时先跑它；绿则不需要发版，红才修。见 [docs/compatibility.md](docs/compatibility.md)。
 
 ## 安装到 profile
 
@@ -109,7 +112,7 @@ https://raw.githubusercontent.com/suraciii/dshx/main/market/index.json
 - **一插件一 bundle，互不引用。** 插件按 Git 子目录单独安装，`workspace:*` 在仓库外解析不了，所以插件之间不共享包；要复用就复制。
 - **不 import DSH 运行时。** Host 侧服务从 `ctx` 取；客户端只从模块表 `require('react')`，不直接引 `@deepseek-ai/dsh-*`。
 - **显示元数据属于交付物。** `locale/*.json`、`icon.svg`、`docs/DETAIL.md` 缺一不可。
-- **`engines.dsh` 跟随本机 DSH 版本**（当前 `^0.2.3-alpha.2`）。升级 DSH 后逐个插件改并重新验证。
+- **`engines.dsh` 覆盖已验证的 DSH 大版本区间**（当前 `>=0.2.2-rc.5 <0.4.0`）。同一条 0.2/0.3 升级不再需要逐个插件改；只有新的 breaking minor（0.4 正式版）或兼容矩阵失败时才收紧/扩展，见 [docs/compatibility.md](docs/compatibility.md)。
 - **市场索引是生成物。** `market/index.json` 由 `pnpm market` 产出：本地插件条目钉住已发布的 commit，第三方条目钉住 npm 版本或对方 git commit，不要手改。本地插件没 bump 版本就不会产生新条目；第三方条目维护在 `market/upstream.json`，改完重跑 `pnpm market`。
 - **profile 不手改。** 安装、卸载、禁用走 `dsh plugin` 或 **Plugins** 页，不手写 profile 的 `package.json` 与 `cordis.patch.yml`。
 - 每个插件注册的资源都要用 `ctx.effect` / `ctx.on` 并返回清理函数；可注册的贡献都是 effect。

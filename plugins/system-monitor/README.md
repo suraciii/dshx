@@ -2,6 +2,8 @@
 
 `@dshx/system-monitor` — 在 DSH 左侧栏加一个可配置的 **System monitor** 面板，并让所选指标常驻在侧栏底部的 Settings 上方。
 
+支持的 DSH 版本：`>=0.2.2-rc.5 <0.4.0`（见 [兼容策略](../../docs/compatibility.md)）。
+
 ## 默认
 
 首次安装显示 **CPU、内存、硬盘**：
