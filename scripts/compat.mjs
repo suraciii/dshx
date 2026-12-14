@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
  * Boot every dshx bundle on a real DSH release in a throwaway home, then check
- * that the Host halves activated and the Client halves reached the Web boot
+ * that a declared Host route answers and that Web halves reached the Web boot
  * manifest.
  *
  * Each run installs the requested DSH version from npm into a temporary
  * directory, creates a temporary `web` profile, installs the bundles, starts
  * `dsh web` on an OS-assigned port, and asks the running server for the routes
- * and client bundles the plugins own. Nothing in the user's DSH home or
- * profile is touched.
+ * and client bundles the plugins own. Host-only bundles without a route are
+ * covered by their profile row only. Nothing in the user's DSH home or profile
+ * is touched.
  *
  * Run: pnpm compat
  *      pnpm compat --dsh 0.3.0-rc.1
@@ -16,6 +17,7 @@
  *      pnpm compat --dsh next --keep
  */
 import { spawn } from 'node:child_process'
+import { appendFileSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -41,6 +43,7 @@ const CLIENT_MARKERS = {
 /** Time allowed for the Web app to print its URL and answer requests. */
 const BOOT_TIMEOUT_MS = 120_000
 const REQUEST_TIMEOUT_MS = 15_000
+const COMMAND_TIMEOUT_MS = 15 * 60_000
 
 /**
  * Parse the command line.
@@ -79,30 +82,30 @@ function parseArgs(argv) {
 /**
  * Enumerate the bundles to test, in directory order.
  * @param only - optional subset of plugin directory names.
- * @returns plugin directory names.
+ * @returns directory names with whether each bundle declares a Web client.
  */
 async function listPlugins(only) {
   const entries = await readdir(PLUGINS_DIR, { withFileTypes: true })
-  const names = []
+  const plugins = []
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name.startsWith('.')) continue
     if (only !== undefined && !only.has(entry.name)) continue
     const manifest = JSON.parse(await readFile(path.join(PLUGINS_DIR, entry.name, 'package.json'), 'utf8'))
     if (manifest.dsh?.bundle?.patch === undefined) continue
-    names.push(entry.name)
+    plugins.push({ name: entry.name, client: manifest.dsh?.client !== undefined })
   }
   if (only !== undefined) {
-    const missing = [...only].filter(name => !names.includes(name))
+    const missing = [...only].filter(name => !plugins.some(plugin => plugin.name === name))
     if (missing.length > 0) throw new Error(`unknown plugin(s): ${missing.join(', ')}`)
   }
-  return names
+  return plugins
 }
 
 /**
  * Run one command to completion and return its output.
  * @param command - executable or script.
  * @param args - arguments after it.
- * @param options - working directory, environment additions, and stdin input.
+ * @param options - working directory, environment additions, and timeout.
  * @returns stdout, stderr, and exit code.
  */
 function run(command, args, options = {}) {
@@ -114,10 +117,27 @@ function run(command, args, options = {}) {
     })
     let stdout = ''
     let stderr = ''
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      child.kill('SIGKILL')
+      reject(new Error(`${command} ${args[0] ?? ''} timed out after ${COMMAND_TIMEOUT_MS / 1000}s`.trim()))
+    }, options.timeoutMs ?? COMMAND_TIMEOUT_MS)
     child.stdout.on('data', chunk => { stdout += chunk })
     child.stderr.on('data', chunk => { stderr += chunk })
-    child.on('error', reject)
-    child.on('close', code => resolve({ code, stdout, stderr }))
+    child.on('error', error => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      reject(error)
+    })
+    child.on('close', code => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve({ code, stdout, stderr })
+    })
   })
 }
 
@@ -146,16 +166,18 @@ async function resolveCli(installDir) {
 }
 
 /**
- * Install one DSH release and prepare an isolated home.
+ * Install one DSH release and prepare isolated homes.
  * @param spec - exact version or npm dist-tag.
  * @param workDir - temporary directory for this version.
- * @returns the CLI, its version, and the DSH home.
+ * @returns the CLI, its version, the DSH home, and the agents home.
  */
 async function installDsh(spec, workDir) {
   const installDir = path.join(workDir, 'install')
   const home = path.join(workDir, 'home')
+  const agentsHome = path.join(workDir, 'agents')
   await mkdir(installDir, { recursive: true })
   await mkdir(home, { recursive: true })
+  await mkdir(agentsHome, { recursive: true })
   await writeFile(path.join(installDir, 'package.json'), `${JSON.stringify({
     name: 'dshx-compat-install',
     private: true,
@@ -173,47 +195,52 @@ async function installDsh(spec, workDir) {
   assertOk(`installing DSH ${spec}`, installed)
 
   const cli = await resolveCli(installDir)
-  return { ...cli, home }
+  return { ...cli, home, agentsHome }
 }
 
 /**
  * Create the throwaway profile and install every bundle into it.
  * @param cli - DSH CLI script.
  * @param home - isolated DSH home.
- * @param plugins - plugin directory names.
- * @param workDir - temporary directory holding logs.
+ * @param agentsHome - isolated `$DSH_AGENTS_HOME`.
+ * @param plugins - plugin descriptors.
+ * @param workDir - temporary directory holding the profile dump.
  */
-async function prepareProfile(cli, home, plugins, workDir) {
-  const env = { DSH_HOME: home, NO_COLOR: '1', CI: '1' }
+async function prepareProfile(cli, home, agentsHome, plugins, workDir) {
+  const env = { DSH_HOME: home, DSH_AGENTS_HOME: agentsHome, NO_COLOR: '1', CI: '1' }
   const init = await run(process.execPath, [cli, '--profile', 'compat', '--from-default-profile', 'web', '--dump-config'], { env })
   assertOk('initializing the compat profile', init)
 
   for (const plugin of plugins) {
-    const dir = path.join(PLUGINS_DIR, plugin)
+    const dir = path.join(PLUGINS_DIR, plugin.name)
     const added = await run(process.execPath, [cli, 'plugin', '--profile', 'compat', 'add', '--save-exact', dir], { env })
     if (added.code !== 0) {
       const tail = `${added.stdout}\n${added.stderr}`.trim().split(/\r?\n/).slice(-15).join('\n')
-      throw new Error(`DSH rejected ${plugin}; it no longer loads on this version:\n${tail}`)
+      throw new Error(`DSH rejected ${plugin.name}; it no longer loads on this version:\n${tail}`)
     }
   }
 
   const dump = await run(process.execPath, [cli, '--profile', 'compat', '--dump-config'], { env })
   assertOk('dumping the compat profile', dump)
   for (const plugin of plugins) {
-    if (!dump.stdout.includes(`dshx-${plugin}`)) {
-      throw new Error(`the compat profile has no row for ${plugin}`)
+    if (!dump.stdout.includes(`dshx-${plugin.name}`)) {
+      throw new Error(`the compat profile has no row for ${plugin.name}`)
     }
   }
   await writeFile(path.join(workDir, 'profile-dump.txt'), dump.stdout)
 }
 
 /**
- * Start `dsh web` and resolve once it prints its tokenized URL.
+ * Start `dsh web`, persist its output, and resolve once it prints its URL.
  * @param cli - DSH CLI script.
  * @param home - isolated DSH home.
- * @returns the child process, its tokenized URL, and an accessor for the boot output.
+ * @param agentsHome - isolated `$DSH_AGENTS_HOME`.
+ * @param workDir - temporary directory that receives `web.log`.
+ * @returns the child process and its tokenized URL.
  */
-function startWeb(cli, home) {
+function startWeb(cli, home, agentsHome, workDir) {
+  const logPath = path.join(workDir, 'web.log')
+  writeFileSync(logPath, '')
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [
       cli,
@@ -222,7 +249,7 @@ function startWeb(cli, home) {
       '--port', '0',
       '--no-open',
     ], {
-      env: { ...process.env, DSH_HOME: home, NO_COLOR: '1', CI: '1' },
+      env: { ...process.env, DSH_HOME: home, DSH_AGENTS_HOME: agentsHome, NO_COLOR: '1', CI: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     let output = ''
@@ -231,15 +258,16 @@ function startWeb(cli, home) {
       if (settled) return
       settled = true
       child.kill('SIGKILL')
-      reject(new Error(`dsh web did not print its URL within ${BOOT_TIMEOUT_MS / 1000}s:\n${output.slice(-2000)}`))
+      reject(new Error(`dsh web did not print its URL within ${BOOT_TIMEOUT_MS / 1000}s; see web.log`))
     }, BOOT_TIMEOUT_MS)
     const onData = chunk => {
       output += chunk
+      appendFileSync(logPath, chunk)
       const match = output.match(/dsh web: (http:\/\/\S+)/)
       if (match === null || settled) return
       settled = true
       clearTimeout(timer)
-      resolve({ child, url: match[1].replace(/[).,]+$/, ''), output: () => output })
+      resolve({ child, url: match[1].replace(/[).,]+$/, '') })
     }
     child.stdout.on('data', onData)
     child.stderr.on('data', onData)
@@ -253,7 +281,7 @@ function startWeb(cli, home) {
       if (settled) return
       settled = true
       clearTimeout(timer)
-      reject(new Error(`dsh web exited with ${code} before printing its URL:\n${output.slice(-2000)}`))
+      reject(new Error(`dsh web exited with ${code} before printing its URL; see web.log`))
     })
   })
 }
@@ -289,15 +317,16 @@ async function authenticate(url) {
 }
 
 /**
- * Verify the Host routes, the Web shell, and every Client boot-manifest entry.
+ * Verify the Web shell, declared Host routes, and Web boot-manifest entries.
  * @param url - tokenized URL printed by `dsh web`.
- * @param plugins - plugin directory names under test.
- * @returns human-readable checks performed.
+ * @param plugins - plugin descriptors under test.
+ * @returns checks performed and coverage notes.
  */
 async function checkWeb(url, plugins) {
   const cookie = await authenticate(url)
   const origin = new URL(url).origin
   const checks = []
+  const notes = []
 
   const page = await request(`${origin}/`, { headers: { cookie } })
   if (page.status !== 200) throw new Error(`the Web shell answered ${page.status}`)
@@ -305,30 +334,33 @@ async function checkWeb(url, plugins) {
   checks.push('shell')
 
   for (const plugin of plugins) {
-    const route = ROUTES[plugin]
+    const route = ROUTES[plugin.name]
     if (route === undefined) {
-      throw new Error(`${plugin}: add its Host route to ROUTES in scripts/compat.mjs so the matrix covers it`)
+      checks.push(`${plugin.name}:profile`)
+      notes.push(`${plugin.name}: no Host route declared in ROUTES; only its profile row is verified`)
+      continue
     }
     const response = await request(`${origin}${route}`, { headers: { cookie } })
     if (response.status !== 200) {
-      throw new Error(`${plugin}: Host route ${route} answered ${response.status}; the bundle did not activate`)
+      throw new Error(`${plugin.name}: Host route ${route} answered ${response.status}; the bundle did not activate`)
     }
-    checks.push(`${plugin}:host`)
+    checks.push(`${plugin.name}:host`)
   }
 
   for (const plugin of plugins) {
-    const marker = CLIENT_MARKERS[plugin]
+    if (!plugin.client) continue
+    const marker = CLIENT_MARKERS[plugin.name]
     if (marker === undefined) {
-      throw new Error(`${plugin}: add its Client bundle to CLIENT_MARKERS in scripts/compat.mjs so the matrix covers it`)
+      throw new Error(`${plugin.name}: add its Client bundle to CLIENT_MARKERS in scripts/compat.mjs so the matrix covers it`)
     }
     if (!page.body.includes(marker)) {
       const listed = [...page.body.matchAll(/@dshx\/[\w-]+\/client\.js/g)].map(match => match[0])
-      throw new Error(`${plugin}: the Web boot manifest does not list ${marker} (listed: ${listed.join(', ') || 'none'})`)
+      throw new Error(`${plugin.name}: the Web boot manifest does not list ${marker} (listed: ${listed.join(', ') || 'none'})`)
     }
-    checks.push(`${plugin}:client`)
+    checks.push(`${plugin.name}:client`)
   }
 
-  return checks
+  return { checks, notes }
 }
 
 /**
@@ -353,24 +385,23 @@ async function stopWeb(child) {
 /**
  * Run one whole compatibility check for one DSH spec.
  * @param spec - exact version or npm dist-tag.
- * @param plugins - plugin directory names.
+ * @param plugins - plugin descriptors.
  * @param baseDir - parent directory for per-version work directories.
- * @returns the resolved version and the checks that passed.
+ * @returns the resolved version, checks performed, and coverage notes.
  */
 async function checkVersion(spec, plugins, baseDir) {
   const workDir = await mkdtemp(path.join(baseDir, 'dsh-'))
   console.log(`\nDSH ${spec}`)
   try {
-    const { script, version, home } = await installDsh(spec, workDir)
+    const { script, version, home, agentsHome } = await installDsh(spec, workDir)
     console.log(`  resolved ${version}`)
-    await prepareProfile(script, home, plugins, workDir)
-    const web = await startWeb(script, home)
+    await prepareProfile(script, home, agentsHome, plugins, workDir)
+    const web = await startWeb(script, home, agentsHome, workDir)
     try {
-      const checks = await checkWeb(web.url, plugins)
-      return { version, checks }
+      const { checks, notes } = await checkWeb(web.url, plugins)
+      return { version, checks, notes }
     } finally {
       await stopWeb(web.child)
-      await writeFile(path.join(workDir, 'web.log'), web.output())
     }
   } finally {
     if (!process.env.DSH_COMPAT_KEEP) await rm(workDir, { recursive: true, force: true })
@@ -393,6 +424,7 @@ async function main() {
       const result = await checkVersion(spec, plugins, baseDir)
       results.push({ spec, ...result, ok: true })
       console.log(`  ✓ ${result.version}: ${result.checks.length} checks passed`)
+      for (const note of result.notes) console.log(`  · ${note}`)
     } catch (error) {
       failed = true
       results.push({ spec, ok: false, error: error.message })

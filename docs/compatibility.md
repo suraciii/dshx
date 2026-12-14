@@ -40,13 +40,13 @@ DSH 对没有 `engines.dsh` 的插件不做版本检查，等于"任何版本都
 ## DSH 发新版时怎么做
 
 1. 等 `compat` 工作流的 `latest`、`next` 行跑完，或本地执行 `pnpm compat`。
-2. **绿**：不发版。需要时只在本文档补一行已验证版本。
+2. **绿**：不发版。需要时只在本文档补一行已验证版本；仍装进 profile 实际打开面板和设置页看一眼（矩阵不检查 UI）。
 3. **红**：
    - 对照 DSH 的 `docs/upgrade-guide/` 修复插件代码；
    - bump 插件版本；
-   - 重跑 `pnpm compat`，全部通过后合入；
-   - 合并、推送后运行 `pnpm market` 更新市场索引。
-4. **0.4.0 正式版**：安装期会以 `incompatible-version` 拒绝。先临时把 `engines.dsh` 上界改到 `<0.5.0`，跑 `pnpm compat --dsh 0.4.0`；绿了再保留新上界并发版，红了就修到绿为止。
+   - 重跑完整的 `pnpm compat`（不要只跑失败的那个版本），全部通过后合入；
+   - 合并、推送后运行 `pnpm market`，并把生成的 `market/index.json` 提交、推送。
+4. **0.4.0 正式版**：安装期会以 `incompatible-version` 拒绝。先临时把 `engines.dsh` 上界改到 `<0.5.0`，跑完整矩阵（`pnpm compat`，必要时再加 `--dsh 0.4.0`）；绿了再保留新上界并发版，红了就修到绿为止。
 5. **不要**把 `dsh plugin allow-version` 的精确版本豁免当作兼容策略：它绕过版本检查，只适合用户临时自救，不进入 dshx 的发布流程。
 
 ## 本地与 CI
@@ -61,9 +61,9 @@ pnpm compat --plugin skills-editor --dsh next # 只测一个插件
 脚本在 `scripts/compat.mjs`，每次运行都会：
 
 - 在系统临时目录里用 npm 安装指定 DSH 版本，创建一次性 `DSH_HOME` 和 `web` profile；
-- 用 `dsh plugin add` 安装三个 bundle（走真实的版本检查和 patch 组合）；
+- 用 `dsh plugin add` 安装所有 bundle（走真实的版本检查和 patch 组合）；
 - 启动 `dsh web --port 0`，用打印出的 token 换取 cookie；
-- 请求各插件的 Host 路由（`/dshx/skills`、`/dshx/system-monitor/preferences`、`/dshx/command-reminders/settings`），并检查 HTML 启动清单包含各自的 `client.js`；
+- 请求登记在 `ROUTES` 里的 Host 路由（`/dshx/skills`、`/dshx/system-monitor/preferences`、`/dshx/command-reminders/settings`），并检查 Web 插件在 HTML 启动清单里的 `client.js`；没有路由的 Host-only 插件只验证 profile 行并打印覆盖提示；
 - 结束后关闭进程并删除临时目录；加 `--keep` 时保留 `web.log` 和 `profile-dump.txt`。
 
 CI 配置见 `.github/workflows/compat.yml`：PR、主分支推送和每周一定时各跑一次；矩阵是固定的区间下界、开发版、`latest` 和 `next`。
@@ -74,12 +74,13 @@ CI 配置见 `.github/workflows/compat.yml`：PR、主分支推送和每周一�
 - 不直接 import `@deepseek-ai/*`；Client 只从模块表取 `react`。
 - 不依赖 DOM 层级、内部类名、实验性槽位（例如设置页的行槽位、Session 面板指示器）；需要样式时用主题 CSS 变量。
 - 对用户点击触发的可预期异常做兜底，例如 `ctx.layout.selectPanel` 在面板未注册时会抛错，应捕获并降级。
+- Host-only 插件没有 HTTP 路由时矩阵只验证 profile 组合；如果插件注册了路由，把路由加进 `scripts/compat.mjs` 的 `ROUTES` 才会得到探测。
 - 可见文案走 `locale/*.json`。
 - `engines.dsh` 只在矩阵验证后扩展上界，不钉单个 patch。
 
 ## 已知限制
 
 - DSH 仍在 0.x，不承诺 0.4+ 一定兼容；区间内的兼容性建立在矩阵和惰性注册上，是尽力而为。
-- `pnpm compat` 验证 Host 路由和 Client 启动清单，不覆盖每个交互和视觉回归；界面回归仍靠人工检查或截图对比。
-- 兼容不等于功能不变：DSH 若移除某个槽位，插件会安静地少一块入口，需要在矩阵/人工检查中发现。
-- 市场索引按 commit 钉版本，与兼容性解耦：代码或区间有变就必须 bump 版本并重新 `pnpm market` 才会出现在 Discover。
+- `pnpm compat` 验证 Host 路由和 Client 启动清单，不执行 Client 的 `apply`、不检查槽位、不覆盖交互和视觉回归；这些仍靠人工装进 profile 检查或截图对比。
+- 兼容不等于功能不变：DSH 若移除某个槽位，插件会安静地少一块入口，只能靠人工 UI 检查发现；矩阵不会报错。
+- 市场索引按 commit 钉版本，与兼容性解耦：代码或区间有变就必须 bump 版本并重新 `pnpm market`，再把生成的索引提交、推送，才会出现在 Discover。

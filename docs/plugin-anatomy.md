@@ -101,9 +101,9 @@ Plugins 页和 Settings 会在**不激活插件**的情况下读取：
 
 ## 升级 DSH 后
 
-1. 先跑 `pnpm compat`（可指定 `--dsh next` 或具体版本），确认现有区间能否直接加载。
-2. 矩阵绿：不需要改插件，把新版本补进 [compatibility.md](compatibility.md)。
-3. 矩阵红：修代码，必要时 bump 版本并重新跑 `pnpm check && pnpm test`。
-4. 新的 breaking minor（0.4 正式版）会被 `engines.dsh` 上界拒绝，验证后再扩上界。
+1. 先跑 `pnpm compat`（默认覆盖区间下界、`latest`、`next`；也可指定版本），确认现有区间能否直接加载。
+2. 矩阵绿：不需要改插件，把新版本补进 [compatibility.md](compatibility.md)；再装进 profile 实际打开面板、设置页看一眼（矩阵只查路由和启动清单，不查 UI/槽位）。
+3. 矩阵红：修代码后重跑完整的 `pnpm compat`（不要只跑失败的那个版本），再跑 `pnpm check && pnpm test`，必要时 bump 版本。
+4. 新的 breaking minor（0.4 正式版）会被 `engines.dsh` 上界拒绝；把该版本加入矩阵与其他版本一起跑，绿了再扩上界。
 
 不要靠版本豁免绕过：改范围或修代码比申请豁免可靠。
