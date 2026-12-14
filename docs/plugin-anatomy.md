@@ -101,8 +101,9 @@ Plugins 页和 Settings 会在**不激活插件**的情况下读取：
 
 ## 升级 DSH 后
 
-1. 改每个插件的 `engines.dsh` 下限（当前 `^0.2.3-alpha.2`）。
-2. 跑 `pnpm check && pnpm test`。
-3. 装进 profile 实际验证一次，确认显示元数据和新版本 API 都正常。
+1. 先跑 `pnpm compat`（可指定 `--dsh next` 或具体版本），确认现有区间能否直接加载。
+2. 矩阵绿：不需要改插件，把新版本补进 [compatibility.md](compatibility.md)。
+3. 矩阵红：修代码，必要时 bump 版本并重新跑 `pnpm check && pnpm test`。
+4. 新的 breaking minor（0.4 正式版）会被 `engines.dsh` 上界拒绝，验证后再扩上界。
 
-不要靠版本豁免绕过：改范围比申请豁免可靠。
+不要靠版本豁免绕过：改范围或修代码比申请豁免可靠。
