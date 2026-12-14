@@ -21,8 +21,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { PLUGINS_DIR } from './project.mjs'
 
-/** Versions tested when none is supplied: the floor of `engines.dsh` and the npm `next` channel. */
-const DEFAULT_SPECS = ['0.2.2-rc.5', 'next']
+/** Versions tested when none is supplied: the floor of `engines.dsh` and both npm release channels. */
+const DEFAULT_SPECS = ['0.2.2-rc.5', 'latest', 'next']
 
 /** Routes whose 2xx response proves the Host half of a bundle activated. */
 const ROUTES = {
@@ -211,7 +211,7 @@ async function prepareProfile(cli, home, plugins, workDir) {
  * Start `dsh web` and resolve once it prints its tokenized URL.
  * @param cli - DSH CLI script.
  * @param home - isolated DSH home.
- * @returns the child process and its tokenized URL.
+ * @returns the child process, its tokenized URL, and an accessor for the boot output.
  */
 function startWeb(cli, home) {
   return new Promise((resolve, reject) => {
@@ -239,7 +239,7 @@ function startWeb(cli, home) {
       if (match === null || settled) return
       settled = true
       clearTimeout(timer)
-      resolve({ child, url: match[1].replace(/[).,]+$/, '') })
+      resolve({ child, url: match[1].replace(/[).,]+$/, ''), output: () => output })
     }
     child.stdout.on('data', onData)
     child.stderr.on('data', onData)
@@ -370,6 +370,7 @@ async function checkVersion(spec, plugins, baseDir) {
       return { version, checks }
     } finally {
       await stopWeb(web.child)
+      await writeFile(path.join(workDir, 'web.log'), web.output())
     }
   } finally {
     if (!process.env.DSH_COMPAT_KEEP) await rm(workDir, { recursive: true, force: true })

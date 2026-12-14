@@ -58,7 +58,7 @@ pnpm new-plugin skill-editor --ui \
 ```sh
 pnpm check   # 清单、patch、locale、图标、files 覆盖、入口语法、市场索引
 pnpm test    # 递归执行各插件的 node:test
-pnpm compat  # 在真实 DSH 版本上启动插件（默认：区间下界 + npm next）
+pnpm compat  # 在真实 DSH 版本上启动插件（默认：区间下界 + npm latest + next）
 ```
 
 `pnpm check` 在 `plugins/` 为空时直接通过，适合刚建仓库时跑。

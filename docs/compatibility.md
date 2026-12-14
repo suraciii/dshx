@@ -12,19 +12,19 @@ dshx 的插件声明一个经过验证的 DSH 版本区间，而不是把 `engin
 
 DSH 用 SemVer 检查这个区间，并开启 `includePrerelease`（[plugin-compatibility.ts](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/boot/app-boot/src/plugin-compatibility.ts)）。因此：
 
-- 覆盖 npm `latest`（0.2.2-rc.5）、npm `next`（0.3.0-rc.1）以及 0.2/0.3 之间的所有预发布、补丁版本；
+- 覆盖 npm `latest`、`next` 以及 0.2/0.3 之间的所有预发布、补丁版本；dist-tag 指向会移动，矩阵每次按标签实际解析到的版本跑；
 - 接受 0.4.0 的预发布（例如 `0.4.0-alpha.1`），让 CI 能提前发现下一轮破坏；
 - 拒绝 0.4.0 正式版及以后，直到在矩阵里验证并扩上界。
 
 ## 已验证的版本
 
-| DSH | 渠道 | 结果 |
+| DSH | 验证时的渠道 | 结果 |
 |---|---|---|
-| `0.2.2-rc.5` | npm `latest` | Host 路由、Client 启动清单、侧栏面板均通过 |
+| `0.2.2-rc.5` | 区间下界（当时 npm `latest`） | Host 路由、Client 启动清单、侧栏面板均通过 |
 | `0.2.3-alpha.3` | 当前源码 checkout | 同上 |
-| `0.3.0-rc.1` | npm `next` | 同上；另外人工检查了 Skills 面板、System monitor 面板和底部 CPU/内存摘要正常渲染 |
+| `0.3.0-rc.1` | npm `next`（验证后 `latest` 也移到该版本） | 同上；另外人工检查了 Skills 面板、System monitor 面板和底部 CPU/内存摘要正常渲染 |
 
-`pnpm compat` 会验证 Host 路由和 Web 启动清单；面板像素级回归不自动验证，见文末限制。
+表内渠道是 2026-12-14 的状态；`latest` 在验证期间从 `0.2.2-rc.5` 移到了 `0.3.0-rc.1`，所以文档只把标签当作入口，不承诺标签长期指向某个版本。`pnpm compat` 会验证 Host 路由和 Web 启动清单；面板像素级回归不自动验证，见文末限制。
 
 ## 为什么能少跟版
 
@@ -39,7 +39,7 @@ DSH 对没有 `engines.dsh` 的插件不做版本检查，等于"任何版本都
 
 ## DSH 发新版时怎么做
 
-1. 等 `compat` 工作流的 `next` 行跑完，或本地执行 `pnpm compat --dsh next`。
+1. 等 `compat` 工作流的 `latest`、`next` 行跑完，或本地执行 `pnpm compat`。
 2. **绿**：不发版。需要时只在本文档补一行已验证版本。
 3. **红**：
    - 对照 DSH 的 `docs/upgrade-guide/` 修复插件代码；
@@ -52,9 +52,9 @@ DSH 对没有 `engines.dsh` 的插件不做版本检查，等于"任何版本都
 ## 本地与 CI
 
 ```sh
-pnpm compat                                  # 默认矩阵：engines 下界 + npm next
+pnpm compat                                  # 默认矩阵：engines 下界 + npm latest + next
 pnpm compat --dsh 0.3.0-rc.1                 # 指定版本
-pnpm compat --dsh 0.2.3-alpha.3 --keep       # 保留临时目录和日志
+pnpm compat --dsh 0.2.3-alpha.3 --keep       # 保留临时目录、profile 转储和 web 日志
 pnpm compat --plugin skills-editor --dsh next # 只测一个插件
 ```
 
@@ -64,9 +64,9 @@ pnpm compat --plugin skills-editor --dsh next # 只测一个插件
 - 用 `dsh plugin add` 安装三个 bundle（走真实的版本检查和 patch 组合）；
 - 启动 `dsh web --port 0`，用打印出的 token 换取 cookie；
 - 请求各插件的 Host 路由（`/dshx/skills`、`/dshx/system-monitor/preferences`、`/dshx/command-reminders/settings`），并检查 HTML 启动清单包含各自的 `client.js`；
-- 结束后关闭进程并删除临时目录。
+- 结束后关闭进程并删除临时目录；加 `--keep` 时保留 `web.log` 和 `profile-dump.txt`。
 
-CI 配置见 `.github/workflows/compat.yml`：PR、主分支推送和每周一定时各跑一次；矩阵是固定的区间下界加 `next`。
+CI 配置见 `.github/workflows/compat.yml`：PR、主分支推送和每周一定时各跑一次；矩阵是固定的区间下界、开发版、`latest` 和 `next`。
 
 ## 写新插件时的约束
 

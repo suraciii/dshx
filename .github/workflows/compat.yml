@@ -1,9 +1,9 @@
 # Boot every bundle on real DSH releases.
 #
 # The matrix holds the engines.dsh floor, the DSH release this repository is
-# developed against, and the npm `next` dist-tag. A new DSH release is detected
-# by the scheduled run and by `next`, so a green matrix means the plugins do
-# not need a release for it. See docs/compatibility.md.
+# developed against, and the npm `latest` and `next` dist-tags. A new DSH
+# release reaches one of those tags and the scheduled run, so a green matrix
+# means the plugins do not need a release for it. See docs/compatibility.md.
 name: compat
 
 on:
@@ -41,6 +41,7 @@ jobs:
         dsh:
           - '0.2.2-rc.5'
           - '0.2.3-alpha.3'
+          - 'latest'
           - 'next'
     steps:
       - uses: actions/checkout@v4
