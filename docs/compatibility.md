@@ -31,7 +31,7 @@ DSH 用 SemVer 检查这个区间，并开启 `includePrerelease`（[plugin-comp
 1. **区间跨预发布。** 一条 `>=0.2.2-rc.5 <0.4.0` 就覆盖了整条 0.2/0.3 线，不需要为每个 alpha/rc 改清单。
 2. **只注册稳定扩展面。** Host 侧只用 `ctx.webServer.register`、`ctx.on('tools/post-execute')`、`ctx.inject`；Client 侧只用 `ctx.slots.register` / `ctx.slots.inject`、`ctx.locale`、`ctx.layout.selectPanel`。不 import `@deepseek-ai/*`，不依赖内部 DOM 结构、主题类名或实验性设置槽位。
 3. **惰性注册天然降级。** `ctx.inject(['webServer'])` 和 `ctx.slots.inject('some.slot', …)` 只在依赖存在时执行；DSH 移除或重命名某个槽位时，插件少一块 UI，而不是启动失败。
-4. **矩阵自动发现破坏。** CI 每周和每个 PR 都用真实 DSH 安装包启动插件；红灯才需要修，绿灯不改代码。
+4. **矩阵自动发现破坏。** CI 每周和改动插件/兼容脚本的 PR 都用真实 DSH 安装包启动插件；红灯才需要修，绿灯不改代码。
 
 ### 取舍：为什么不干脆去掉 `engines.dsh`
 
@@ -46,7 +46,7 @@ DSH 对没有 `engines.dsh` 的插件不做版本检查，等于"任何版本都
    - bump 插件版本；
    - 重跑完整的 `pnpm compat`（不要只跑失败的那个版本），全部通过后合入；
    - 合并、推送后运行 `pnpm market`，并把生成的 `market/index.json` 提交、推送。
-4. **0.4.0 正式版**：安装期会以 `incompatible-version` 拒绝。先临时把 `engines.dsh` 上界改到 `<0.5.0`，跑完整矩阵（`pnpm compat`，必要时再加 `--dsh 0.4.0`）；绿了再保留新上界并发版，红了就修到绿为止。
+4. **0.4.0 正式版**：安装期会以 `incompatible-version` 拒绝。先临时把 `engines.dsh` 上界改到 `<0.5.0`，跑默认完整矩阵 `pnpm compat`，再单独跑 `pnpm compat --dsh 0.4.0`（显式 `--dsh` 会替换默认 specs，不会叠加）；绿了再保留新上界并发版，红了就修到绿为止。
 5. **不要**把 `dsh plugin allow-version` 的精确版本豁免当作兼容策略：它绕过版本检查，只适合用户临时自救，不进入 dshx 的发布流程。
 
 ## 本地与 CI
@@ -66,7 +66,7 @@ pnpm compat --plugin skills-editor --dsh next # 只测一个插件
 - 请求登记在 `ROUTES` 里的 Host 路由（`/dshx/skills`、`/dshx/system-monitor/preferences`、`/dshx/command-reminders/settings`），并检查 Web 插件在 HTML 启动清单里的 `client.js`；没有路由的 Host-only 插件只验证 profile 行并打印覆盖提示；
 - 结束后关闭进程并删除临时目录；加 `--keep` 时保留 `web.log` 和 `profile-dump.txt`。
 
-CI 配置见 `.github/workflows/compat.yml`：PR、主分支推送和每周一定时各跑一次；矩阵是固定的区间下界、开发版、`latest` 和 `next`。
+CI 配置见 `.github/workflows/compat.yml`：改动插件/兼容脚本的 PR、主分支推送和每周一定时各跑一次；矩阵是固定的区间下界、开发版、`latest` 和 `next`。
 
 ## 写新插件时的约束
 
