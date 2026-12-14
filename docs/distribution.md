@@ -69,7 +69,7 @@ https://raw.githubusercontent.com/suraciii/dshx/main/market/index.json
     "commit": "<40位 SHA>",
     "path": "plugins/<name>"
   },
-  "engines": { "dsh": "^0.2.3-alpha.2" }
+  "engines": { "dsh": ">=0.2.2-rc.5 <0.4.0" }
 }
 ```
 
@@ -121,7 +121,7 @@ Git 插件直接写进 `market/upstream.json`：
       "commit": "<40位 SHA>",
       "path": "packages/foo"
     },
-    "engines": { "dsh": "^0.2.3-alpha.2" }
+    "engines": { "dsh": ">=0.2.2-rc.5 <0.4.0" }
   }]
 }
 ```
@@ -138,8 +138,11 @@ Git 插件直接写进 `market/upstream.json`：
 
 ## DSH 版本下限
 
-`engines.dsh` 当前是 `^0.2.3-alpha.2`。升级 DSH 后：
+`engines.dsh` 当前是 `>=0.2.2-rc.5 <0.4.0`，覆盖已验证的 0.2/0.3 区间。DSH 发新版后：
 
-1. 改每个插件的 `engines.dsh`；
-2. 有行为变化就 bump 版本并重新按上面的流程发布；
-3. 旧版本条目保留旧范围，DSH 会按范围拒绝不兼容的版本。
+1. 先跑 `pnpm compat`（可指定 `--dsh next` 或具体版本）；
+2. 矩阵绿就不需要改插件，把新版本补进 `docs/compatibility.md`；
+3. 矩阵红才修代码、bump 版本并按上面的流程重新发布；
+4. 新的 breaking minor（0.4 正式版）会被上界拒绝，验证后再扩上界。
+
+旧版本条目保留旧范围，DSH 会按范围拒绝不兼容的版本。见 [compatibility.md](compatibility.md)。
